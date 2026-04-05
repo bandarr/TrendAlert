@@ -29,23 +29,24 @@ There is no test project. The `TrendAlert` Blazor Server app serves as the manua
 
 **Core classes in the library:**
 
-- `PriceDataManager` — ETL pipeline: fetches historical OHLCV data from Yahoo Finance (CSV endpoint), transforms it into a `DataTable`, then writes to SQL Server via `SqlBulkCopy` (full refresh) or `SqlDataAdapter` (incremental upsert). Entry point is `RefreshPriceData(connectionString, fullRefresh)`.
-- `TickerManager` — Loads ticker symbols from a comma-delimited CSV file into the `Tickers` SQL table; also retrieves tickers back from the database for iteration by `PriceDataManager`.
+- `PriceDataManager` — ETL pipeline: fetches historical OHLCV data from Alpha Vantage (`TIME_SERIES_DAILY` CSV endpoint), transforms it into a `DataTable`, then writes to SQL Server via `SqlBulkCopy` (full refresh) or `SqlDataAdapter` (incremental upsert). Constructor takes `(connectionInfo, alphaVantageApiKey)`. Entry point is `RefreshPriceData(ref message, fullRefresh)`.
+- `TickerManager` — **Static class.** Manages ticker symbols in the `Tickers` SQL table via `AddTicker`, `RemoveTicker`, and `RetrieveStockTickersFromDatabase`. All methods are static; never instantiate it.
 
 **Data flow:**
 ```
-CSV file → TickerManager.LoadTickersFromExternalFile()
-               → Tickers table (SQL Server)
-                   → TickerManager.RetrieveStockTickersFromDatabase()
-                       → PriceDataManager.RefreshPriceData() per ticker
-                           → Yahoo Finance HTTP CSV download
-                               → DataTable → PriceData table
+Home.razor UI → TickerManager.AddTicker() / RemoveTicker()
+                    → Tickers table (SQL Server)
+                        → TickerManager.RetrieveStockTickersFromDatabase()
+                            → PriceDataManager.RefreshPriceData() per ticker
+                                → Alpha Vantage HTTP CSV download
+                                    → DataTable → PriceData table
 ```
 
-**Database access:** ADO.NET only (`SqlConnection`, `SqlCommand`, `SqlDataAdapter`, `SqlBulkCopy`). No ORM. Connection strings are passed as parameters from the caller (set in `TrendAlert/Form1.cs`).
+**Database access:** ADO.NET only (`SqlConnection`, `SqlCommand`, `SqlDataAdapter`, `SqlBulkCopy`). No ORM. Connection string and Alpha Vantage API key are passed into `PriceDataManager`'s constructor; connection string is passed by ref into `TickerManager` static methods. Both are read from `appsettings.json` by the Blazor app.
 
 **Refresh modes** (controlled by `fullRefresh` bool in `RefreshPriceData`):
-- Full: truncates `PriceData` for the ticker, then bulk-copies all rows
+
+- Full: truncates `PriceData`, then bulk-copies all rows
 - Incremental: upserts via `SqlDataAdapter` with duplicate prevention
 
 **Blazor app structure** (`TrendAlert/`):

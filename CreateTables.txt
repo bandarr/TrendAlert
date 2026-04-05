@@ -11,7 +11,6 @@
       [High]          DECIMAL(10, 2) NOT NULL,
       [Low]           DECIMAL(10, 2) NOT NULL,
       [ClosePrice]    DECIMAL(10, 2) NOT NULL,
-      [Volume]        INT            NOT NULL,
-      [AdjustedClose] DECIMAL(10, 2) NOT NULL,
+      [Volume]        BIGINT         NOT NULL,
       CONSTRAINT PK_PriceData PRIMARY KEY ([Ticker], [Date])
   );

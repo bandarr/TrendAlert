@@ -44,13 +44,12 @@ namespace SecuritiesDataLibrary
       connection.Close();
     }
 
-    // Alpha Vantage TIME_SERIES_DAILY_ADJUSTED CSV columns:
-    // [0] timestamp  [1] open  [2] high  [3] low  [4] close
-    // [5] adjusted_close  [6] volume  [7] dividend_amount  [8] split_coefficient
+    // Alpha Vantage TIME_SERIES_DAILY CSV columns:
+    // [0] timestamp  [1] open  [2] high  [3] low  [4] close  [5] volume
     private void LoadDataForTicker(ref string ticker, ref string message, SqlConnection connection)
     {
-      string outputSize = full ? "full" : "compact";
-      string url = $"https://www.alphavantage.co/query?function=TIME_SERIES_DAILY_ADJUSTED" +
+      string outputSize = "compact";
+      string url = $"https://www.alphavantage.co/query?function=TIME_SERIES_DAILY" +
                    $"&symbol={ticker}&outputsize={outputSize}&datatype=csv&apikey={apiKey}";
 
       DataTable dt = new();
@@ -68,8 +67,7 @@ namespace SecuritiesDataLibrary
           newRow[3] = Convert.ToDecimal(row[2]);      // High
           newRow[4] = Convert.ToDecimal(row[3]);      // Low
           newRow[5] = Convert.ToDecimal(row[4]);      // ClosePrice
-          newRow[6] = Convert.ToInt64(row[6]);        // Volume (index 6 in AV CSV)
-          newRow[7] = Convert.ToDecimal(row[5]);      // AdjustedClose (index 5 in AV CSV)
+          newRow[6] = Convert.ToInt64(row[5]);        // Volume
 
           tableToInsert.Rows.Add(newRow);
         }
@@ -83,8 +81,8 @@ namespace SecuritiesDataLibrary
           SqlDataAdapter PriceDataAdapter = new();
 
           string upsert = "IF NOT EXISTS (SELECT * FROM  [PriceData] WHERE Ticker=@Ticker AND Date=@Date) ";
-          upsert += "INSERT INTO PriceData(Ticker, Date, OpenPrice, High, Low, ClosePrice, Volume, AdjustedClose) ";
-          upsert += "VALUES(@Ticker, @Date, @OpenPrice, @High, @Low, @ClosePrice, @Volume, @AdjustedClose)";
+          upsert += "INSERT INTO PriceData(Ticker, Date, OpenPrice, High, Low, ClosePrice, Volume) ";
+          upsert += "VALUES(@Ticker, @Date, @OpenPrice, @High, @Low, @ClosePrice, @Volume)";
 
           PriceDataAdapter.InsertCommand = new SqlCommand(upsert, connection);
 
@@ -103,9 +101,6 @@ namespace SecuritiesDataLibrary
           PriceDataAdapter.InsertCommand.Parameters["@ClosePrice"].Precision = 10;
           PriceDataAdapter.InsertCommand.Parameters["@ClosePrice"].Scale = 2;
           PriceDataAdapter.InsertCommand.Parameters.Add("@Volume", SqlDbType.BigInt, 8, "Volume");
-          PriceDataAdapter.InsertCommand.Parameters.Add("@AdjustedClose", SqlDbType.Decimal, 10, "AdjustedClose");
-          PriceDataAdapter.InsertCommand.Parameters["@AdjustedClose"].Precision = 10;
-          PriceDataAdapter.InsertCommand.Parameters["@AdjustedClose"].Scale = 2;
 
           PriceDataAdapter.Update(tableToInsert);
           PriceDataAdapter.Dispose();
@@ -117,7 +112,7 @@ namespace SecuritiesDataLibrary
     {
       if (tableToInsert.Rows.Count > 0)
       {
-        using SqlBulkCopy copy = new SqlBulkCopy(connection);
+        using SqlBulkCopy copy = new(connection);
         copy.ColumnMappings.Add("Ticker", "Ticker");
         copy.ColumnMappings.Add("Date", "Date");
         copy.ColumnMappings.Add("OpenPrice", "OpenPrice");
@@ -125,7 +120,6 @@ namespace SecuritiesDataLibrary
         copy.ColumnMappings.Add("Low", "Low");
         copy.ColumnMappings.Add("ClosePrice", "ClosePrice");
         copy.ColumnMappings.Add("Volume", "Volume");
-        copy.ColumnMappings.Add("AdjustedClose", "AdjustedClose");
 
         copy.DestinationTableName = "PriceData";
         copy.WriteToServer(tableToInsert);
@@ -137,14 +131,14 @@ namespace SecuritiesDataLibrary
       using SqlConnection connection = new(connectionString);
       connection.Open();
       string queryString = "TRUNCATE TABLE [PriceData]";
-      SqlCommand command = new (queryString, connection);
+      SqlCommand command = new(queryString, connection);
       command.ExecuteNonQuery();
       connection.Close();
     }
 
     private static DataTable CreatePriceTableToInsert()
     {
-      DataTable priceTable = new DataTable();
+      DataTable priceTable = new();
       priceTable.Columns.Add("Ticker", typeof(string));
       priceTable.Columns.Add("Date", typeof(string));
       priceTable.Columns.Add("OpenPrice", typeof(decimal));
@@ -152,7 +146,6 @@ namespace SecuritiesDataLibrary
       priceTable.Columns.Add("Low", typeof(decimal));
       priceTable.Columns.Add("ClosePrice", typeof(decimal));
       priceTable.Columns.Add("Volume", typeof(long));
-      priceTable.Columns.Add("AdjustedClose", typeof(decimal));
       return priceTable;
     }
 
@@ -171,6 +164,11 @@ namespace SecuritiesDataLibrary
           {
             if (i == 0)
             {
+              if (data.Length < 6)
+              {
+                message = $"Unexpected API response for {url}: {line}";
+                break;
+              }
               foreach (var item in data)
                 dt.Columns.Add(new DataColumn());
               i++;
