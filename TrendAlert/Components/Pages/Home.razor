@@ -66,9 +66,8 @@ else if (_tickers != null)
         var conn = Config.GetConnectionString("TrendAlert");
         _tickers = await Task.Run(() =>
         {
-            var tm = new TickerManager();
             string c = conn!;
-            var dt = tm.RetrieveStockTickersFromDatabase(ref c);
+            var dt = TickerManager.RetrieveStockTickersFromDatabase(ref c);
             return dt.Rows.Cast<DataRow>()
                          .Select(r => r["Ticker"].ToString()!)
                          .ToList();
@@ -92,10 +91,9 @@ else if (_tickers != null)
         var conn = Config.GetConnectionString("TrendAlert");
         string? err = await Task.Run(() =>
         {
-            var tm = new TickerManager();
             string c = conn!;
             string msg = "";
-            tm.AddTicker(symbol, ref c, ref msg);
+            TickerManager.AddTicker(symbol, ref c, ref msg);
             return msg == "" ? null : msg;
         });
 
@@ -113,10 +111,9 @@ else if (_tickers != null)
         var conn = Config.GetConnectionString("TrendAlert");
         string? err = await Task.Run(() =>
         {
-            var tm = new TickerManager();
             string c = conn!;
             string msg = "";
-            tm.RemoveTicker(ticker, ref c, ref msg);
+            TickerManager.RemoveTicker(ticker, ref c, ref msg);
             return msg == "" ? null : msg;
         });
 
