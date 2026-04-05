@@ -1,0 +1,17 @@
+  CREATE TABLE [dbo].[Tickers] (
+      [Ticker] NVARCHAR(10)  NOT NULL,
+      [Name]   NVARCHAR(30)  NOT NULL,
+      CONSTRAINT PK_Tickers PRIMARY KEY ([Ticker])
+  );
+
+  CREATE TABLE [dbo].[PriceData] (
+      [Ticker]        NVARCHAR(10)   NOT NULL,
+      [Date]          NVARCHAR(10)   NOT NULL,
+      [OpenPrice]     DECIMAL(10, 2) NOT NULL,
+      [High]          DECIMAL(10, 2) NOT NULL,
+      [Low]           DECIMAL(10, 2) NOT NULL,
+      [ClosePrice]    DECIMAL(10, 2) NOT NULL,
+      [Volume]        INT            NOT NULL,
+      [AdjustedClose] DECIMAL(10, 2) NOT NULL,
+      CONSTRAINT PK_PriceData PRIMARY KEY ([Ticker], [Date])
+  );

@@ -2,7 +2,7 @@
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TestApp", "TestApp\TestApp.csproj", "{28958BA7-F098-43C9-A0A5-8C7B1B4C4C45}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TrendAlert", "TrendAlert\TrendAlert.csproj", "{28958BA7-F098-43C9-A0A5-8C7B1B4C4C45}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SecuritiesDataLibrary", "SecuritiesDataLibrary\SecuritiesDataLibrary.csproj", "{7DA00D6A-6A42-48B1-B6C7-D809E1D978E8}"
 EndProject

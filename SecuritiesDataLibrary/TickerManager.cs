@@ -5,7 +5,7 @@ using System.Text;
 using System.Web;
 using System.IO;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 
 namespace SecuritiesDataLibrary
 {
@@ -77,7 +77,7 @@ namespace SecuritiesDataLibrary
             new SqlConnection(connectionString))
         {
             connection.Open();
-            System.Data.SqlClient.SqlDataAdapter TickersAdapter = new System.Data.SqlClient.SqlDataAdapter();
+            SqlDataAdapter TickersAdapter = new SqlDataAdapter();
 
             string query = "IF NOT EXISTS (SELECT * FROM  [Tickers] WHERE Ticker=@Ticker) INSERT INTO Tickers(Ticker, Name) values(@Ticker, @Name)";
 
@@ -94,6 +94,45 @@ namespace SecuritiesDataLibrary
 
     }
 
+    public void AddTicker(string ticker, ref string connectionString, ref string message)
+    {
+        try
+        {
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                connection.Open();
+                string query = "IF NOT EXISTS (SELECT * FROM [Tickers] WHERE Ticker=@Ticker) " +
+                               "INSERT INTO Tickers(Ticker, Name) VALUES(@Ticker, @Ticker)";
+                SqlCommand cmd = new SqlCommand(query, connection);
+                cmd.Parameters.Add("@Ticker", SqlDbType.NVarChar, 10).Value = ticker;
+                cmd.ExecuteNonQuery();
+            }
+        }
+        catch (Exception ex)
+        {
+            message = "Failed to add ticker: " + ex.Message;
+        }
+    }
+
+    public void RemoveTicker(string ticker, ref string connectionString, ref string message)
+    {
+        try
+        {
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                connection.Open();
+                string query = "DELETE FROM [Tickers] WHERE Ticker=@Ticker";
+                SqlCommand cmd = new SqlCommand(query, connection);
+                cmd.Parameters.Add("@Ticker", SqlDbType.NVarChar, 10).Value = ticker;
+                cmd.ExecuteNonQuery();
+            }
+        }
+        catch (Exception ex)
+        {
+            message = "Failed to remove ticker: " + ex.Message;
+        }
+    }
+
     public DataTable RetrieveStockTickersFromDatabase(ref string connectionString)
     {
         DataTable TickersTable = new DataTable();
@@ -105,7 +144,7 @@ namespace SecuritiesDataLibrary
         {
             connection.Open();
             string query = "SELECT * FROM [Tickers]";
-            System.Data.SqlClient.SqlDataAdapter TickersAdapter = new System.Data.SqlClient.SqlDataAdapter();
+            SqlDataAdapter TickersAdapter = new SqlDataAdapter();
             TickersAdapter.SelectCommand = new SqlCommand(query, connection);
             TickersAdapter.Fill(TickersTable);
             connection.Close();

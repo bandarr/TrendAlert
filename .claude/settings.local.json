@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git init:*)"
+      "Bash(git init:*)",
+      "Bash(dotnet build:*)",
+      "Bash(cmd:*)",
+      "Bash(powershell:*)",
+      "Bash(dotnet dev-certs:*)"
     ]
   }
 }

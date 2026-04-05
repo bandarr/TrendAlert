@@ -1,33 +1,38 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Data;
-using System.Net;
 using System.IO;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
+using System.Net.Http;
 
 namespace SecuritiesDataLibrary
 {
-    public class PriceDataManager   
+    public class PriceDataManager
     {
         string connectionString;
+        string apiKey;
         bool full = false;
 
-        public PriceDataManager( string connectionInfo )
+        private static readonly HttpClient _http = new HttpClient(new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        });
+
+        public PriceDataManager(string connectionInfo, string alphaVantageApiKey)
         {
             connectionString = connectionInfo;
+            apiKey = alphaVantageApiKey;
         }
 
-        public DataTable GetPriceDataForTicker(ref string tickerticker, ref string message)
+        public DataTable GetPriceDataForTicker(ref string ticker, ref string message)
         {
             DataTable dt = new DataTable();
-            
-
             return dt;
         }
 
-        public void RefreshPriceData( ref string message, bool fullRefresh = false)
+        public void RefreshPriceData(ref string message, bool fullRefresh = false)
         {
             TickerManager sm = new TickerManager();
             full = fullRefresh;
@@ -39,29 +44,26 @@ namespace SecuritiesDataLibrary
             using (SqlConnection connection = new SqlConnection(connectionString))
             {
                 connection.Open();
-               
+
                 foreach (DataRow dr in tickers.Rows)
                 {
                     string ticker = dr["ticker"].ToString();
-                    LoadDataFromYahooCSV(ref ticker, ref message, connection);
+                    LoadDataForTicker(ref ticker, ref message, connection);
                 }
                 connection.Close();
-            }   
+            }
         }
 
-        private void LoadDataFromYahooCSV(ref string ticker, ref string message, SqlConnection connection)
+        // Alpha Vantage TIME_SERIES_DAILY_ADJUSTED CSV columns:
+        // [0] timestamp  [1] open  [2] high  [3] low  [4] close
+        // [5] adjusted_close  [6] volume  [7] dividend_amount  [8] split_coefficient
+        private void LoadDataForTicker(ref string ticker, ref string message, SqlConnection connection)
         {
-            string url;
-            if (full)
-                url = "http://ichart.finance.yahoo.com/table.csv?s=" + ticker + "&a=00&b=2&c=1987&d=11&e=6&f=2009&g=d&ignore=.csv";
-            else
-            {
-                //get a week's worth of data, knowing that there may be some duplicates.
-                url = "http://ichart.finance.yahoo.com/table.csv?s=SPY&a=10&b=1&c=2013&d=10&e=4&f=2013&g=d&ignore=.csv";
-            }
-                //string url = "http://www.google.com/finance/historical?q=" + ticker + "&output=csv";
+            string outputSize = full ? "full" : "compact";
+            string url = $"https://www.alphavantage.co/query?function=TIME_SERIES_DAILY_ADJUSTED" +
+                         $"&symbol={ticker}&outputsize={outputSize}&datatype=csv&apikey={apiKey}";
 
-            DataTable dt = new DataTable();
+            DataTable dt = new();
 
             if (GetCSV(ref message, ref url, ref dt))
             {
@@ -71,25 +73,24 @@ namespace SecuritiesDataLibrary
                 {
                     DataRow newRow = tableToInsert.NewRow();
                     newRow[0] = ticker;
-                    newRow[1] = row[0];
-                    newRow[2] = Convert.ToDecimal(row[1]);
-                    newRow[3] = Convert.ToDecimal(row[2]);
-                    newRow[4] = Convert.ToDecimal(row[3]);
-                    newRow[5] = Convert.ToDecimal(row[4]);
-                    newRow[6] = Convert.ToInt32(row[5]);
-                    newRow[7] = Convert.ToDecimal(row[6]);
+                    newRow[1] = row[0];                         // Date (timestamp)
+                    newRow[2] = Convert.ToDecimal(row[1]);      // OpenPrice
+                    newRow[3] = Convert.ToDecimal(row[2]);      // High
+                    newRow[4] = Convert.ToDecimal(row[3]);      // Low
+                    newRow[5] = Convert.ToDecimal(row[4]);      // ClosePrice
+                    newRow[6] = Convert.ToInt64(row[6]);        // Volume (index 6 in AV CSV)
+                    newRow[7] = Convert.ToDecimal(row[5]);      // AdjustedClose (index 5 in AV CSV)
 
                     tableToInsert.Rows.Add(newRow);
                 }
 
                 if (full)
                 {
-                    //PriceData must be truncated for full refresh, otherwise Primary Key will be violated.  
                     BulkCopyForFullRefresh(connection, ref tableToInsert);
                 }
                 else
                 {
-                    System.Data.SqlClient.SqlDataAdapter PriceDataAdapter = new System.Data.SqlClient.SqlDataAdapter();
+                    SqlDataAdapter PriceDataAdapter = new();
 
                     string upsert = "IF NOT EXISTS (SELECT * FROM  [PriceData] WHERE Ticker=@Ticker AND Date=@Date) ";
                     upsert += "INSERT INTO PriceData(Ticker, Date, OpenPrice, High, Low, ClosePrice, Volume, AdjustedClose) ";
@@ -111,7 +112,7 @@ namespace SecuritiesDataLibrary
                     PriceDataAdapter.InsertCommand.Parameters.Add("@ClosePrice", SqlDbType.Decimal, 10, "ClosePrice");
                     PriceDataAdapter.InsertCommand.Parameters["@ClosePrice"].Precision = 10;
                     PriceDataAdapter.InsertCommand.Parameters["@ClosePrice"].Scale = 2;
-                    PriceDataAdapter.InsertCommand.Parameters.Add("@Volume", SqlDbType.Int, 10, "Volume");
+                    PriceDataAdapter.InsertCommand.Parameters.Add("@Volume", SqlDbType.BigInt, 8, "Volume");
                     PriceDataAdapter.InsertCommand.Parameters.Add("@AdjustedClose", SqlDbType.Decimal, 10, "AdjustedClose");
                     PriceDataAdapter.InsertCommand.Parameters["@AdjustedClose"].Precision = 10;
                     PriceDataAdapter.InsertCommand.Parameters["@AdjustedClose"].Scale = 2;
@@ -119,7 +120,6 @@ namespace SecuritiesDataLibrary
                     PriceDataAdapter.Update(tableToInsert);
                     PriceDataAdapter.Dispose();
                 }
-
             }
         }
 
@@ -144,22 +144,6 @@ namespace SecuritiesDataLibrary
             }
         }
 
-        //private void CreateTables(ref DataTable tickers)
-        //{
-        //    using (SqlConnection connection = new SqlConnection(connectionString))
-        //    {
-        //        connection.Open();
-        //        foreach (DataRow dr in tickers.Rows)
-        //        {
-        //            string ticker = dr["ticker"].ToString();
-        //            string queryString = "SELECT * INTO [" + ticker + "] FROM  PriceDataTemplate";
-        //            SqlCommand command = new SqlCommand(queryString, connection);
-        //            command.ExecuteNonQuery();
-        //        }
-        //        connection.Close();                
-        //    }
-        //}
-
         private void TruncatePriceData()
         {
             using (SqlConnection connection = new SqlConnection(connectionString))
@@ -172,21 +156,6 @@ namespace SecuritiesDataLibrary
             }
         }
 
-        //private bool TableExists(ref string table, SqlConnection connection )
-        //{
-        //    Int32 newProdID = 0;            
-        //    string sql = "SELECT 1 as IsExists FROM dbo.sysobjects where id = object_id('[dbo].[" + table + "]')";
-        //    SqlCommand cmd = new SqlCommand(sql, connection);
-        //    var ret = cmd.ExecuteScalar();
-        //    if( ret != null)
-        //        newProdID = (Int32)ret;
-
-        //    if (newProdID == 1)
-        //        return true;
-        //    else
-        //        return false;
-        //}
-
         private DataTable CreatePriceTableToInsert()
         {
             DataTable priceTable = new DataTable();
@@ -196,63 +165,47 @@ namespace SecuritiesDataLibrary
             priceTable.Columns.Add("High", typeof(decimal));
             priceTable.Columns.Add("Low", typeof(decimal));
             priceTable.Columns.Add("ClosePrice", typeof(decimal));
-            priceTable.Columns.Add("Volume", typeof(System.Int32));
+            priceTable.Columns.Add("Volume", typeof(long));
             priceTable.Columns.Add("AdjustedClose", typeof(decimal));
             return priceTable;
         }
 
         private bool GetCSV(ref string message, ref string url, ref DataTable dt)
         {
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-            int i = 0;
-            string line = null;
             try
             {
-                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                string csv = _http.GetStringAsync(url).GetAwaiter().GetResult();
+                using (StringReader sr = new StringReader(csv))
                 {
-                    using (StreamReader sr = new StreamReader(response.GetResponseStream(), Encoding.ASCII))
+                    string line;
+                    int i = 0;
+                    while ((line = sr.ReadLine()) != null)
                     {
-                        while ((line = sr.ReadLine()) != null)
+                        string[] data = line.Split(',');
+                        if (data.Length > 0)
                         {
-                            string[] data;
-                            data = line.Split(',');
-                            if (data.Length > 0)
+                            if (i == 0)
                             {
-                                if (i == 0)
-                                {
-                                    foreach (var item in data)
-                                    {
-                                        dt.Columns.Add(new DataColumn());
-                                    }
-                                    i++;
-                                }
-                                else
-                                {
-                                    DataRow row = dt.NewRow();
-                                    row.ItemArray = data;
-                                    dt.Rows.Add(row);
-                                }
+                                foreach (var item in data)
+                                    dt.Columns.Add(new DataColumn());
+                                i++;
+                            }
+                            else
+                            {
+                                DataRow row = dt.NewRow();
+                                row.ItemArray = data;
+                                dt.Rows.Add(row);
                             }
                         }
-                        
                     }
                 }
             }
-            catch (WebException webex)
+            catch (Exception ex)
             {
-                HttpWebResponse webResponse = (HttpWebResponse)webex.Response;
-                if (!(webResponse.StatusCode == HttpStatusCode.NotFound))
-                {
-                    message = "Fail to Import CSV: " + webex.Message;
-                }
+                message = "Failed to fetch CSV: " + ex.Message;
             }
 
-            if (dt.Rows.Count > 0)
-                return true;
-            else
-                return false;
-
+            return dt.Rows.Count > 0;
         }
-
     }
 }
