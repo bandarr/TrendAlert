@@ -6,26 +6,22 @@ using System.Net.Http;
 
 namespace SecuritiesDataLibrary
 {
-  public class PriceDataManager
+  public class PriceDataManager(string connectionInfo, string alphaVantageApiKey)
   {
-    string connectionString;
-    string apiKey;
+    string connectionString = connectionInfo;
+    string apiKey = alphaVantageApiKey;
     bool full = false;
 
-    private static readonly HttpClient _http = new HttpClient(new HttpClientHandler
-    {
-      ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-    });
+    private static readonly HttpClient _http = new(
+      new HttpClientHandler
+      {
+        ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+      }
+    );
 
-    public PriceDataManager(string connectionInfo, string alphaVantageApiKey)
+    public static DataTable GetPriceDataForTicker(ref string ticker, ref string message)
     {
-      connectionString = connectionInfo;
-      apiKey = alphaVantageApiKey;
-    }
-
-    public DataTable GetPriceDataForTicker(ref string ticker, ref string message)
-    {
-      DataTable dt = new DataTable();
+      DataTable dt = new();
       return dt;
     }
 
@@ -37,17 +33,15 @@ namespace SecuritiesDataLibrary
       if (full)
         TruncatePriceData();
 
-      using (SqlConnection connection = new SqlConnection(connectionString))
-      {
-        connection.Open();
+      using SqlConnection connection = new(connectionString);
+      connection.Open();
 
-        foreach (DataRow dr in tickers.Rows)
-        {
-          string ticker = dr["ticker"].ToString();
-          LoadDataForTicker(ref ticker, ref message, connection);
-        }
-        connection.Close();
+      foreach (DataRow dr in tickers.Rows)
+      {
+        string ticker = dr["ticker"].ToString();
+        LoadDataForTicker(ref ticker, ref message, connection);
       }
+      connection.Close();
     }
 
     // Alpha Vantage TIME_SERIES_DAILY_ADJUSTED CSV columns:
@@ -123,36 +117,32 @@ namespace SecuritiesDataLibrary
     {
       if (tableToInsert.Rows.Count > 0)
       {
-        using (SqlBulkCopy copy = new SqlBulkCopy(connection))
-        {
-          copy.ColumnMappings.Add("Ticker", "Ticker");
-          copy.ColumnMappings.Add("Date", "Date");
-          copy.ColumnMappings.Add("OpenPrice", "OpenPrice");
-          copy.ColumnMappings.Add("High", "High");
-          copy.ColumnMappings.Add("Low", "Low");
-          copy.ColumnMappings.Add("ClosePrice", "ClosePrice");
-          copy.ColumnMappings.Add("Volume", "Volume");
-          copy.ColumnMappings.Add("AdjustedClose", "AdjustedClose");
+        using SqlBulkCopy copy = new SqlBulkCopy(connection);
+        copy.ColumnMappings.Add("Ticker", "Ticker");
+        copy.ColumnMappings.Add("Date", "Date");
+        copy.ColumnMappings.Add("OpenPrice", "OpenPrice");
+        copy.ColumnMappings.Add("High", "High");
+        copy.ColumnMappings.Add("Low", "Low");
+        copy.ColumnMappings.Add("ClosePrice", "ClosePrice");
+        copy.ColumnMappings.Add("Volume", "Volume");
+        copy.ColumnMappings.Add("AdjustedClose", "AdjustedClose");
 
-          copy.DestinationTableName = "PriceData";
-          copy.WriteToServer(tableToInsert);
-        }
+        copy.DestinationTableName = "PriceData";
+        copy.WriteToServer(tableToInsert);
       }
     }
 
     private void TruncatePriceData()
     {
-      using (SqlConnection connection = new SqlConnection(connectionString))
-      {
-        connection.Open();
-        string queryString = "TRUNCATE TABLE [PriceData]";
-        SqlCommand command = new SqlCommand(queryString, connection);
-        command.ExecuteNonQuery();
-        connection.Close();
-      }
+      using SqlConnection connection = new(connectionString);
+      connection.Open();
+      string queryString = "TRUNCATE TABLE [PriceData]";
+      SqlCommand command = new (queryString, connection);
+      command.ExecuteNonQuery();
+      connection.Close();
     }
 
-    private DataTable CreatePriceTableToInsert()
+    private static DataTable CreatePriceTableToInsert()
     {
       DataTable priceTable = new DataTable();
       priceTable.Columns.Add("Ticker", typeof(string));
@@ -166,34 +156,33 @@ namespace SecuritiesDataLibrary
       return priceTable;
     }
 
-    private bool GetCSV(ref string message, ref string url, ref DataTable dt)
+    private static bool GetCSV(ref string message, ref string url, ref DataTable dt)
     {
       try
       {
         string csv = _http.GetStringAsync(url).GetAwaiter().GetResult();
-        using (StringReader sr = new StringReader(csv))
+        using StringReader sr = new StringReader(csv);
+        string line;
+        int i = 0;
+        while ((line = sr.ReadLine()) != null)
         {
-          string line;
-          int i = 0;
-          while ((line = sr.ReadLine()) != null)
+          string[] data = line.Split(',');
+          if (data.Length > 0)
           {
-            string[] data = line.Split(',');
-            if (data.Length > 0)
+            if (i == 0)
             {
-              if (i == 0)
-              {
-                foreach (var item in data)
-                  dt.Columns.Add(new DataColumn());
-                i++;
-              }
-              else
-              {
-                DataRow row = dt.NewRow();
-                row.ItemArray = data;
-                dt.Rows.Add(row);
-              }
+              foreach (var item in data)
+                dt.Columns.Add(new DataColumn());
+              i++;
+            }
+            else
+            {
+              DataRow row = dt.NewRow();
+              row.ItemArray = data;
+              dt.Rows.Add(row);
             }
           }
+
         }
       }
       catch (Exception ex)

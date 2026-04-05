@@ -11,132 +11,132 @@
 <h2>Tickers</h2>
 
 <div>
-    <input @bind="_newTicker" @bind:event="oninput" @onkeydown="OnTickerKeyDown" placeholder="Symbol (e.g. AAPL)" />
-    <button @onclick="AddTicker" disabled="@(_tickerBusy || string.IsNullOrWhiteSpace(_newTicker))">Add</button>
+  <input @bind="_newTicker" @bind:event="oninput" @onkeydown="OnTickerKeyDown" placeholder="Symbol (e.g. AAPL)" />
+  <button @onclick="AddTicker" disabled="@(_tickerBusy || string.IsNullOrWhiteSpace(_newTicker))">Add</button>
 </div>
 
 @if (_tickerMessage != null)
 {
-    <p style="color:red">@_tickerMessage</p>
+  <p style="color:red">@_tickerMessage</p>
 }
 
 @if (_tickers != null && _tickers.Count > 0)
 {
-    <ul>
-        @foreach (var ticker in _tickers)
-        {
-            <li>
-                @ticker
-                <button @onclick="() => RemoveTicker(ticker)" disabled="@_tickerBusy">Remove</button>
-            </li>
-        }
-    </ul>
+  <ul>
+    @foreach (var ticker in _tickers)
+    {
+      <li>
+        @ticker
+        <button @onclick="() => RemoveTicker(ticker)" disabled="@_tickerBusy">Remove</button>
+      </li>
+    }
+  </ul>
 }
 else if (_tickers != null)
 {
-    <p>No tickers added yet.</p>
+  <p>No tickers added yet.</p>
 }
 
 <h2>Price Data</h2>
 
 <button @onclick="Run" disabled="@(_running || _tickers == null || _tickers.Count == 0)">
-    @(_running ? "Running..." : "Refresh Price Data")
+  @(_running ? "Running..." : "Refresh Price Data")
 </button>
 
 @if (_message != null)
 {
-    <p>@_message</p>
+  <p>@_message</p>
 }
 
 @code {
-    bool _running;
-    string? _message;
-    bool _tickerBusy;
-    string? _tickerMessage;
-    string _newTicker = "";
-    List<string>? _tickers;
+  bool _running;
+  string? _message;
+  bool _tickerBusy;
+  string? _tickerMessage;
+  string _newTicker = "";
+  List<string>? _tickers;
 
-    protected override async Task OnInitializedAsync()
+  protected override async Task OnInitializedAsync()
+  {
+    await LoadTickers();
+  }
+
+  async Task LoadTickers()
+  {
+    var conn = Config.GetConnectionString("TrendAlert");
+    _tickers = await Task.Run(() =>
     {
-        await LoadTickers();
-    }
+      string c = conn!;
+      var dt = TickerManager.RetrieveStockTickersFromDatabase(ref c);
+      return dt.Rows.Cast<DataRow>()
+                       .Select(r => r["Ticker"].ToString()!)
+                       .ToList();
+    });
+  }
 
-    async Task LoadTickers()
+  async Task OnTickerKeyDown(KeyboardEventArgs e)
+  {
+    if (e.Key == "Enter")
+      await AddTicker();
+  }
+
+  async Task AddTicker()
+  {
+    var symbol = _newTicker.Trim().ToUpper();
+    if (string.IsNullOrEmpty(symbol)) return;
+
+    _tickerBusy = true;
+    _tickerMessage = null;
+
+    var conn = Config.GetConnectionString("TrendAlert");
+    string? err = await Task.Run(() =>
     {
-        var conn = Config.GetConnectionString("TrendAlert");
-        _tickers = await Task.Run(() =>
-        {
-            string c = conn!;
-            var dt = TickerManager.RetrieveStockTickersFromDatabase(ref c);
-            return dt.Rows.Cast<DataRow>()
-                         .Select(r => r["Ticker"].ToString()!)
-                         .ToList();
-        });
-    }
+      string c = conn!;
+      string msg = "";
+      TickerManager.AddTicker(symbol, ref c, ref msg);
+      return msg == "" ? null : msg;
+    });
 
-    async Task OnTickerKeyDown(KeyboardEventArgs e)
+    _tickerMessage = err;
+    if (err == null) _newTicker = "";
+    _tickerBusy = false;
+    await LoadTickers();
+  }
+
+  async Task RemoveTicker(string ticker)
+  {
+    _tickerBusy = true;
+    _tickerMessage = null;
+
+    var conn = Config.GetConnectionString("TrendAlert");
+    string? err = await Task.Run(() =>
     {
-        if (e.Key == "Enter")
-            await AddTicker();
-    }
+      string c = conn!;
+      string msg = "";
+      TickerManager.RemoveTicker(ticker, ref c, ref msg);
+      return msg == "" ? null : msg;
+    });
 
-    async Task AddTicker()
+    _tickerMessage = err;
+    _tickerBusy = false;
+    await LoadTickers();
+  }
+
+  async Task Run()
+  {
+    _running = true;
+    _message = null;
+
+    var conn = Config.GetConnectionString("TrendAlert");
+    var key = Config["AlphaVantage:ApiKey"];
+    _message = await Task.Run(() =>
     {
-        var symbol = _newTicker.Trim().ToUpper();
-        if (string.IsNullOrEmpty(symbol)) return;
+      var pm = new PriceDataManager(conn!, key!);
+      string msg = "";
+      pm.RefreshPriceData(ref msg, true);
+      return msg == "" ? "Success" : msg;
+    });
 
-        _tickerBusy = true;
-        _tickerMessage = null;
-
-        var conn = Config.GetConnectionString("TrendAlert");
-        string? err = await Task.Run(() =>
-        {
-            string c = conn!;
-            string msg = "";
-            TickerManager.AddTicker(symbol, ref c, ref msg);
-            return msg == "" ? null : msg;
-        });
-
-        _tickerMessage = err;
-        if (err == null) _newTicker = "";
-        _tickerBusy = false;
-        await LoadTickers();
-    }
-
-    async Task RemoveTicker(string ticker)
-    {
-        _tickerBusy = true;
-        _tickerMessage = null;
-
-        var conn = Config.GetConnectionString("TrendAlert");
-        string? err = await Task.Run(() =>
-        {
-            string c = conn!;
-            string msg = "";
-            TickerManager.RemoveTicker(ticker, ref c, ref msg);
-            return msg == "" ? null : msg;
-        });
-
-        _tickerMessage = err;
-        _tickerBusy = false;
-        await LoadTickers();
-    }
-
-    async Task Run()
-    {
-        _running = true;
-        _message = null;
-
-        var conn = Config.GetConnectionString("TrendAlert");
-        var key = Config["AlphaVantage:ApiKey"];
-        _message = await Task.Run(() =>
-        {
-            var pm = new PriceDataManager(conn!, key!);
-            string msg = "";
-            pm.RefreshPriceData(ref msg, true);
-            return msg == "" ? "Success" : msg;
-        });
-
-        _running = false;
-    }
+    _running = false;
+  }
 }
