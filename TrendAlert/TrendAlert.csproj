@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TrendAlert</RootNamespace>
     <AssemblyName>TrendAlert</AssemblyName>
+    <UserSecretsId>c0055135-0eee-4620-a66b-536c8037b9d4</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
