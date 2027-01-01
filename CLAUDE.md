@@ -50,11 +50,16 @@ Home.razor UI → TickerManager.AddTicker() / RemoveTicker()
 - Incremental: upserts via `SqlDataAdapter` with duplicate prevention
 
 **Blazor app structure** (`TrendAlert/`):
-- `Components/App.razor` — root HTML shell
+- `Components/App.razor` — root HTML shell; loads Bootstrap 5.3.3 from CDN (local copies under `wwwroot/lib/bootstrap/` are unused)
 - `Components/Routes.razor` — router
+- `Components/Layout/MainLayout.razor` — main layout shell
+- `Components/Layout/NavMenu.razor` — navigation sidebar
+- `Components/Layout/ReconnectModal.razor` — overlay shown when the SignalR connection drops; driven by `ReconnectModal.razor.js` (client-side only, no C#)
 - `Components/Pages/Home.razor` — the single page; calls `PriceDataManager` via `Task.Run` (library is sync)
+- `Components/Pages/NotFound.razor` — 404 page
 - `appsettings.json` — holds the `TrendAlert` connection string
 - `@using static Microsoft.AspNetCore.Components.Web.RenderMode` is in `_Imports.razor` — required for `@rendermode InteractiveServer` to resolve
+- `wwwroot/css/app.css` — custom styles; referenced as `css/app.css` in `App.razor`
 
 ## Key Known Issues
 
