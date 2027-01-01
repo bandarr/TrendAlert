@@ -17,3 +17,9 @@ packages/
 # OS
 Thumbs.db
 .DS_Store
+
+# Secrets and personal settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
